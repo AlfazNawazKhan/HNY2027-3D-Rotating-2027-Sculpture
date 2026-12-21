@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Happy New Year 2027 | 3D Gold Sculpture</title>
+    <style>
+        /* INLINE CSS */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            overflow: hidden;
+            background: radial-gradient(ellipse at center, #1a1a2e 0%, #000000 100%);
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            touch-action: none; /* Prevent scroll while dragging */
+        }
+
+        canvas { display: block; width: 100vw; height: 100vh; }
+
+        .overlay {
+            position: fixed;
+            bottom: 40px;
+            width: 100%;
+            text-align: center;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .greeting {
+            color: rgba(255, 215, 0, 0.9);
+            font-size: clamp(0.8rem, 2vw, 1.2rem);
+            letter-spacing: 0.4em;
+            text-transform: uppercase;
+            text-shadow: 0 0 20px rgba(255, 215, 0, 0.3);
+            opacity: 0;
+            animation: fadeIn 2s ease 1s forwards;
+        }
+
+        .hint {
+            color: rgba(255, 255, 255, 0.3);
+            font-size: 0.7rem;
+            letter-spacing: 0.2em;
+            margin-top: 12px;
+            opacity: 0;
+            animation: fadeIn 2s ease 2s forwards;
+        }
+
+        @keyframes fadeIn {
+            to { opacity: 1; }
+        }
+
+        /* Loading state */
+        .loader {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #000;
+            color: #ffd700;
+            font-size: 1.2rem;
+            letter-spacing: 0.3em;
+            z-index: 100;
+            transition: opacity 0.8s ease;
+        }
+        .loader.hidden { opacity: 0; pointer-events: none; }
+    </style>
+
+    <!-- Import Map for Three.js (No build tools needed) -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+<body>
+
+    <div class="loader" id="loader">LOADING 2027...</div>
+    
+    <div class="overlay">
+        <div class="greeting">Happy New Year</div>
+        <div class="hint">DRAG TO ROTATE THE SCULPTURE</div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { FontLoader } from 'three/addons/loaders/FontLoader.js';
+        import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
+        import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+        // --- SCENE SETUP ---
+        const scene = new THREE.Scene();
+        
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 0, 12);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        document.body.appendChild(renderer.domElement);
+
+        // --- HDR ENVIRONMENT (Procedural - No external file needed) ---
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        pmremGenerator.compileEquirectangularShader();
+        const envTexture = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+        scene.environment = envTexture;
+        pmremGenerator.dispose();
+
+        // --- GOLD MATERIAL ---
+        const goldMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0xffd700,
+            metalness: 1.0,
+            roughness: 0.15,
+            clearcoat: 0.8,
+            clearcoatRoughness: 0.1,
+            reflectivity: 1.0,
+            envMapIntensity: 1.5
+        });
+
+        // --- CONTROLS ---
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.enableZoom = false;
+        controls.enablePan = false;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 1.5;
+
+        // Stop auto-rotate on interaction, resume after idle
+        let idleTimer;
+        controls.addEventListener('start', () => {
+            controls.autoRotate = false;
+            clearTimeout(idleTimer);
+        });
+        controls.addEventListener('end', () => {
+            idleTimer = setTimeout(() => { controls.autoRotate = true; }, 3000);
+        });
+
+        // --- LOAD FONT & CREATE TEXT ---
+        const loader = new FontLoader();
+        const FONT_URL = 'https://unpkg.com/three@0.160.0/examples/fonts/helvetiker_bold.typeface.json';
+
+        loader.load(FONT_URL, (font) => {
+            const geometry = new TextGeometry('2027', {
+                font: font,
+                size: 2.2,
+                height: 0.8,          // Extrusion depth (chunky)
+                curveSegments: 16,     // Smooth curves
+                bevelEnabled: true,
+                bevelThickness: 0.08,
+                bevelSize: 0.06,
+                bevelOffset: 0,
+                bevelSegments: 8       // Rounded edges
+            });
+
+            // Center the geometry so rotation pivots from center
+            geometry.computeBoundingBox();
+            const centerOffset = new THREE.Vector3();
+            geometry.boundingBox.getCenter(centerOffset);
+            geometry.translate(-centerOffset.x, -centerOffset.y, -centerOffset.z);
+
+            const mesh = new THREE.Mesh(geometry, goldMaterial);
+            scene.add(mesh);
+
+            // Hide loader
+            document.getElementById('loader').classList.add('hidden');
+        });
+
+        // --- CONFETTI PARTICLE SYSTEM ---
+        class ConfettiSystem {
+            constructor(count = 600) {
+                this.count = count;
+                this.geometry = new THREE.BufferGeometry();
+                this.positions = new Float32Array(count * 3);
+                this.velocities = new Float32Array(count * 3);
+                this.rotations = new Float32Array(count);
+                this.colors = new Float32Array(count * 3);
+
+                const palette = [
+                    new THREE.Color(0xffd700), // Gold
+                    new THREE.Color(0xffffff), // White
+                    new THREE.Color(0xff6b6b), // Coral
+                    new THREE.Color(0x4ecdc4), // Teal
+                    new THREE.Color(0xc7f464)  // Lime
+                ];
+
+                for (let i = 0; i < count; i++) {
+                    this.resetParticle(i, true);
+                    
+                    // Assign random color
+                    const col = palette[Math.floor(Math.random() * palette.length)];
+                    this.colors[i * 3] = col.r;
+                    this.colors[i * 3 + 1] = col.g;
+                    this.colors[i * 3 + 2] = col.b;
+                }
+
+                this.geometry.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
+                this.geometry.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
+
+                // Use PointsMaterial for performant rendering
+                this.material = new THREE.PointsMaterial({
+                    size: 0.12,
+                    vertexColors: true,
+                    transparent: true,
+                    opacity: 0.9,
+                    sizeAttenuation: true
+                });
+
+                this.points = new THREE.Points(this.geometry, this.material);
+                scene.add(this.points);
+            }
+
+            resetParticle(i, randomY = false) {
+                // Spread across a wide area above and around the text
+                this.positions[i * 3] = (Math.random() - 0.5) * 20;
+                this.positions[i * 3 + 1] = randomY 
+                    ? (Math.random() - 0.5) * 20 
+                    : 10 + Math.random() * 5;
+                this.positions[i * 3 + 2] = (Math.random() - 0.5) * 10;
+
+                // Gentle downward drift with slight horizontal sway
+                this.velocities[i * 3] = (Math.random() - 0.5) * 0.02;
+                this.velocities[i * 3 + 1] = -(Math.random() * 0.03 + 0.01);
+                this.velocities[i * 3 + 2] = (Math.random() - 0.5) * 0.02;
+            }
+
+            update() {
+                const pos = this.geometry.attributes.position.array;
+                
+                for (let i = 0; i < this.count; i++) {
+                    pos[i * 3] += this.velocities[i * 3];
+                    pos[i * 3 + 1] += this.velocities[i * 3 + 1];
+                    pos[i * 3 + 2] += this.velocities[i * 3 + 2];
+
+                    // Add gentle sine wave sway
+                    pos[i * 3] += Math.sin(Date.now() * 0.001 + i) * 0.003;
+
+                    // Reset when fallen below view
+                    if (pos[i * 3 + 1] < -8) {
+                        this.resetParticle(i, false);
+                    }
+                }
+
+                this.geometry.attributes.position.needsUpdate = true;
+            }
+        }
+
+        const confetti = new ConfettiSystem(600);
+
+        // --- LIGHTING (Supplement environment map) ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.3);
+        scene.add(ambientLight);
+
+        const spotLight = new THREE.SpotLight(0xffd700, 2, 30, Math.PI / 4, 0.5);
+        spotLight.position.set(5, 8, 5);
+        scene.add(spotLight);
+
+        const rimLight = new THREE.DirectionalLight(0x4ecdc4, 0.8);
+        rimLight.position.set(-5, 0, -5);
+        scene.add(rimLight);
+
+        // --- RESIZE HANDLER ---
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // --- ANIMATION LOOP ---
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            confetti.update();
+            renderer.render(scene, camera);
+        }
+
+        animate();
+    </script>
+</body>
+</html>
